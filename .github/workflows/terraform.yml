@@ -1,0 +1,63 @@
+name: Terraform infrastructure
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "01-diploma/terraform/infrastructure/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: terraform-infrastructure
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 01-diploma/terraform/infrastructure
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.8
+
+      - name: Write credentials
+        env:
+          YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
+          YC_CLOUD_ID: ${{ secrets.YC_CLOUD_ID }}
+          YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+          YC_SSH_KEY: ${{ secrets.YC_SSH_KEY }}
+          YC_S3_BUCKET: ${{ secrets.YC_S3_BUCKET }}
+          YC_S3_ACCESS_KEY: ${{ secrets.YC_S3_ACCESS_KEY }}
+          YC_S3_SECRET_KEY: ${{ secrets.YC_S3_SECRET_KEY }}
+        run: |
+          mkdir -p "${HOME}/.config/diplom"
+          printf '%s\n' "${YC_SA_KEY_JSON}" > "${HOME}/.config/diplom/terraform-key.json"
+          chmod 600 "${HOME}/.config/diplom/terraform-key.json"
+          {
+            printf 'cloud_id  = "%s"\n' "${YC_CLOUD_ID}"
+            printf 'folder_id = "%s"\n' "${YC_FOLDER_ID}"
+            printf 'ssh_key   = "%s"\n' "${YC_SSH_KEY}"
+          } > personal.auto.tfvars
+          {
+            printf 'bucket     = "%s"\n' "${YC_S3_BUCKET}"
+            printf 'access_key = "%s"\n' "${YC_S3_ACCESS_KEY}"
+            printf 'secret_key = "%s"\n' "${YC_S3_SECRET_KEY}"
+          } > backend.hcl
+          chmod 600 personal.auto.tfvars backend.hcl
+
+      - name: Terraform init
+        run: terraform init -backend-config=backend.hcl -input=false
+
+      - name: Terraform plan
+        run: terraform plan -input=false
+
+      - name: Terraform apply
+        run: terraform apply -input=false -auto-approve
