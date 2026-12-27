@@ -1,3 +1,9 @@
+- name: Обратный прокси на бастионе
+  hosts: bastion
+  become: true
+  roles:
+    - proxy
+
 - name: Подготовка узлов кластера
   hosts: k8s
   become: true

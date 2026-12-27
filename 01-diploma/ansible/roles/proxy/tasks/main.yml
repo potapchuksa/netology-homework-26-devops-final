@@ -1,0 +1,31 @@
+- name: Установить nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Убрать сайт по умолчанию
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: reload nginx
+
+- name: Записать конфигурацию reverse proxy
+  ansible.builtin.template:
+    src: diplom.conf.j2
+    dest: /etc/nginx/sites-available/diplom.conf
+    mode: "0644"
+  notify: reload nginx
+
+- name: Включить конфигурацию reverse proxy
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/diplom.conf
+    dest: /etc/nginx/sites-enabled/diplom.conf
+    state: link
+  notify: reload nginx
+
+- name: Запустить nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: started
+    enabled: true

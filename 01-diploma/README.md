@@ -308,6 +308,75 @@ git push -u origin main
 Способ выполнения:
 1. Воспользоваться пакетом [kube-prometheus](https://github.com/prometheus-operator/kube-prometheus), который уже включает в себя [Kubernetes оператор](https://operatorhub.io/) для [grafana](https://grafana.com/), [prometheus](https://prometheus.io/), [alertmanager](https://github.com/prometheus/alertmanager) и [node_exporter](https://github.com/prometheus/node_exporter). Альтернативный вариант - использовать набор helm чартов от [bitnami](https://github.com/bitnami/charts/tree/main/bitnami).
 
+### Решение
+
+Мониторинг ставлю пакетом `kube-prometheus` ветки `release-0.19`. Манифесты лежат в `kubernetes/kube-prometheus`: в `setup` namespace `monitoring` и CRD, рядом сам стек. Сначала ставлю CRD, затем остальные объекты.
+
+```bash
+cd ~/devops-final/01-diploma/kubernetes/kube-prometheus
+export PATH="$HOME/.local/bin:$PATH"
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply --server-side -f setup
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl wait --for=condition=Established --all CustomResourceDefinition --namespace=monitoring
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f .
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl get pods -n monitoring
+```
+
+![](img/img-04-01.png)
+
+Поды Prometheus, Grafana, Alertmanager и node-exporter в статусе Running.
+
+Тестовое приложение ставлю из `kubernetes/app`. Deployment `diplom-nginx` поднимает две реплики образа `vezhlivec/diplom-nginx:latest`. Service сначала был `ClusterIP`.
+
+```bash
+cd ~/devops-final/01-diploma/kubernetes/app
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f .
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl get pods,svc -l app=diplom-nginx
+```
+
+![](img/img-04-02.png)
+
+Два пода `diplom-nginx` в статусе Running, Service `diplom-nginx` создан.
+
+Дальше Service приложения перевожу в `NodePort` `30080`, Service Grafana — в `NodePort` `30300`. В Prometheus добавляю метку `cluster=diplom`: её ждут дашборды kube-prometheus. В `grafana.ini` задаю адрес `grafana.vezhlivec.top` и оставляю автообновление встроенных плагинов выключенным: Grafana 13.2.2 в этом пакете работает с файловой системой только для чтения, обновление плагина Prometheus срывалось, источник данных пропадал. Лимит памяти Grafana поднимаю до `768Mi`.
+
+Снаружи приложение и Grafana открываются по HTTP на порту 80. Группа `diplom-bastion` принимает HTTP. Группа `diplom-k8s` принимает NodePort `30080` и `30300` с бастиона. A-записи `app.vezhlivec.top` и `grafana.vezhlivec.top` указывают на бастион.
+
+В Ansible для этого этапа три изменения. В `site.yml` первым play идёт бастион с ролью `proxy`. В `group_vars/all.yml` заданы имена `app.vezhlivec.top` и `grafana.vezhlivec.top` и порты `30080` и `30300`. Роль `proxy` ставит nginx на бастион и проксирует эти имена на NodePort воркеров.
+
+Воркерам мониторинга не хватило 2 ГБ RAM: Grafana упиралась в лимит памяти, узлы были заняты. Память `k8s-worker-1` и `k8s-worker-2` поднимаю до 4 ГБ, процессор оставляю прежним. Для смены памяти Terraform останавливает машину, поэтому в `compute.tf` стоит `allow_stopping_for_update = true`.
+
+```bash
+unset HTTPS_PROXY
+cd ~/devops-final/01-diploma/terraform/infrastructure
+terraform apply
+```
+
+```bash
+cd ~/devops-final/01-diploma/ansible
+ansible-playbook site.yml --limit bastion
+```
+
+```bash
+cd ~/devops-final/01-diploma
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f kubernetes/app/service.yaml
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f kubernetes/kube-prometheus/grafana-service.yaml
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f kubernetes/kube-prometheus/grafana-config.yaml
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f kubernetes/kube-prometheus/grafana-deployment.yaml
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl apply -f kubernetes/kube-prometheus/prometheus-prometheus.yaml
+```
+
+Grafana открывается по адресу http://grafana.vezhlivec.top, логин `admin`. Дашборд Kubernetes / Compute Resources / Cluster показывает состояние кластера.
+
+![](img/img-04-03.png)
+
+Дашборд кластера `diplom`: CPU, память и нагрузка по namespace.
+
+Приложение открывается по адресу http://app.vezhlivec.top.
+
+![](img/img-04-04.png)
+
+На странице имя и текст тестового приложения итоговой работы.
+
 ### Деплой инфраструктуры в terraform pipeline
 
 1. Если на первом этапе вы не воспользовались [Terraform Cloud](https://app.terraform.io/), то задеплойте и настройте в кластере [atlantis](https://www.runatlantis.io/) для отслеживания изменений инфраструктуры. Альтернативный вариант 3 задания: вместо Terraform Cloud или atlantis настройте на автоматический запуск и применение конфигурации terraform из вашего git-репозитория в выбранной вами CI-CD системе при любом комите в main ветку. Предоставьте скриншоты работы пайплайна из CI/CD системы.

@@ -21,12 +21,14 @@ locals {
       subnet = "e"
       nat    = false
       sg     = "k8s"
+      memory = 4
     }
     k8s-worker-2 = {
       zone   = "ru-central1-d"
       subnet = "d"
       nat    = false
       sg     = "k8s"
+      memory = 4
     }
   }
 }
@@ -41,7 +43,7 @@ resource "yandex_compute_instance" "node" {
 
   resources {
     cores         = var.vm_cores
-    memory        = var.vm_memory
+    memory        = try(each.value.memory, var.vm_memory)
     core_fraction = var.vm_core_fraction
   }
 
@@ -56,6 +58,8 @@ resource "yandex_compute_instance" "node" {
   scheduling_policy {
     preemptible = true
   }
+
+  allow_stopping_for_update = true
 
   network_interface {
     subnet_id = yandex_vpc_subnet.diplom[each.value.subnet].id

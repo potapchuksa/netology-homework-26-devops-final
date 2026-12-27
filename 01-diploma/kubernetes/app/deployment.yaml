@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: diplom-nginx
+  labels:
+    app: diplom-nginx
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: diplom-nginx
+  template:
+    metadata:
+      labels:
+        app: diplom-nginx
+    spec:
+      containers:
+        - name: nginx
+          image: vezhlivec/diplom-nginx:latest
+          ports:
+            - containerPort: 80

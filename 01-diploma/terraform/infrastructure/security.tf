@@ -9,6 +9,13 @@ resource "yandex_vpc_security_group" "bastion" {
     v4_cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description    = "HTTP"
+    protocol       = "TCP"
+    port           = 80
+    v4_cidr_blocks = ["0.0.0.0/0"]
+  }
+
   egress {
     description    = "Исходящий трафик"
     protocol       = "ANY"
@@ -37,6 +44,20 @@ resource "yandex_vpc_security_group" "k8s" {
     description       = "API Kubernetes с бастиона"
     protocol          = "TCP"
     port              = 6443
+    security_group_id = yandex_vpc_security_group.bastion.id
+  }
+
+  ingress {
+    description       = "NodePort приложения с бастиона"
+    protocol          = "TCP"
+    port              = 30080
+    security_group_id = yandex_vpc_security_group.bastion.id
+  }
+
+  ingress {
+    description       = "NodePort Grafana с бастиона"
+    protocol          = "TCP"
+    port              = 30300
     security_group_id = yandex_vpc_security_group.bastion.id
   }
 
