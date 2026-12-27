@@ -429,6 +429,66 @@ Run **Terraform infrastructure** завершился успешно, job `apply
 2. При любом коммите в репозиторие с тестовым приложением происходит сборка и отправка в регистр Docker образа.
 3. При создании тега (например, v1.0.0) происходит сборка и отправка с соответствующим label в регистри, а также деплой соответствующего Docker образа в кластер Kubernetes.
 
+### Решение
+
+CI/CD ставлю в GitHub Actions в репозитории приложения [netology-homework-26-devops-final-app](https://github.com/potapchuksa/netology-homework-26-devops-final-app). Интерфейс: [Actions](https://github.com/potapchuksa/netology-homework-26-devops-final-app/actions). Workflow лежит в `.github/workflows/docker.yml`.
+
+Коммит в `main` собирает образ и отправляет `vezhlivec/diplom-nginx:latest`. Тег `v*` дополнительно отправляет образ с этим label и запускает job `deploy`. API Kubernetes доступен с бастиона, поэтому runner заходит по SSH на бастион и оттуда на мастер. Для пайплайна сделал отдельный ключ `diplom-deploy`. Секреты кладу в настройках репозитория приложения: Settings → Secrets and variables → Actions.
+
+![](img/img-05-01.png)
+
+В репозитории приложения заведены секреты `BASTION_HOST`, `DOCKERHUB_TOKEN`, `DOCKERHUB_USERNAME`, `MASTER_HOST` и `SSH_PRIVATE_KEY`.
+
+Первый запуск прошёл после коммита workflow в `main`.
+
+```bash
+cd ~/devops-final-app
+git add .github/workflows/docker.yml
+git commit -m "Add GitHub Actions build and deploy workflow"
+git push origin main
+```
+
+![](img/img-05-02.png)
+
+Run **Build and deploy** завершился успешно, job `build` зелёный.
+
+Чтобы на странице было видно новую версию, добавил строку `Версия v1.0.0` и запушил изменение в `main`. До выкладки в кластер страница выглядела так:
+
+![](img/img-05-03.png)
+
+На странице имя и текст тестового приложения.
+
+Первый пуш тега `v1.0.0` собрал образ, job `deploy` завершился с ошибкой.
+
+![](img/img-05-04.png)
+
+В списке run красный первый запуск тега `v1.0.0`. Коммиты в `main` зелёные.
+
+![](img/img-05-05.png)
+
+В логе job `deploy`: `unknown option -- o`. В workflow ключ мастера снимался командой `ssh-keyscan -o ProxyCommand=...`. У `ssh-keyscan` этой опции нет, шаг остановился до SSH на мастер.
+
+Исправил workflow: ключ бастиона по-прежнему снимает `ssh-keyscan`, ключ мастера runner получает через SSH на бастион. После коммита переставил тег `v1.0.0` на новый коммит.
+
+```bash
+cd ~/devops-final-app
+git add .github/workflows/docker.yml
+git commit -m "Fix SSH host key scan for Kubernetes deploy"
+git push origin main
+git tag -d v1.0.0
+git push origin :refs/tags/v1.0.0
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+![](img/img-05-06.png)
+
+Run тега `v1.0.0` завершился успешно: зелёные job `build` и `deploy`.
+
+![](img/img-05-07.png)
+
+На странице http://app.vezhlivec.top появилась строка `Версия v1.0.0`. Образ в Docker Hub: [vezhlivec/diplom-nginx](https://hub.docker.com/r/vezhlivec/diplom-nginx), теги `latest` и `v1.0.0`.
+
 ---
 ## Что необходимо для сдачи задания?
 
