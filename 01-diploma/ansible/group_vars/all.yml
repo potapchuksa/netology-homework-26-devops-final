@@ -1,0 +1,4 @@
+kubernetes_minor: "1.38"
+pod_network_cidr: "10.244.0.0/16"
+flannel_version: "v0.29.0"
+flannel_manifest_url: "https://github.com/flannel-io/flannel/releases/download/v0.29.0/kube-flannel.yml"

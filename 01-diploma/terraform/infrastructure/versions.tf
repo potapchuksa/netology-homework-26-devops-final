@@ -6,6 +6,10 @@ terraform {
       source  = "yandex-cloud/yandex"
       version = "~> 0.268.0"
     }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
   }
 }
 

@@ -1,0 +1,9 @@
+- name: Проверить, присоединён ли узел
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: Присоединить воркер к кластеру
+  ansible.builtin.command:
+    cmd: "{{ hostvars[groups['masters'][0]]['join_command'] }}"
+  when: not kubelet_conf.stat.exists

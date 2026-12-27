@@ -14,4 +14,7 @@ key.json
 *-key.json
 *.pem
 kubeconfig
+!01-diploma/ansible/roles/kubeconfig/
+!01-diploma/ansible/roles/kubeconfig/**
 .kube/
+01-diploma/ansible/inventory.ini

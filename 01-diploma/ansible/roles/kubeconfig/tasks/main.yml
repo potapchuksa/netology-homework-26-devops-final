@@ -1,0 +1,38 @@
+- name: Создать каталог kubeconfig
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.kube"
+    state: directory
+    mode: "0700"
+
+- name: Забрать admin.conf с мастера
+  ansible.builtin.fetch:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ lookup('env', 'HOME') }}/.kube/config"
+    flat: true
+  delegate_to: "{{ groups['masters'][0] }}"
+  become: true
+  vars:
+    ansible_connection: ssh
+
+- name: Ограничить права kubeconfig
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.kube/config"
+    mode: "0600"
+
+- name: Создать каталог для kubectl
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.local/bin"
+    state: directory
+    mode: "0755"
+
+- name: Узнать стабильную версию kubectl
+  ansible.builtin.uri:
+    url: "https://dl.k8s.io/release/stable-{{ kubernetes_minor }}.txt"
+    return_content: true
+  register: kubectl_release
+
+- name: Скачать kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ kubectl_release.content | trim }}/bin/linux/amd64/kubectl"
+    dest: "{{ lookup('env', 'HOME') }}/.local/bin/kubectl"
+    mode: "0755"

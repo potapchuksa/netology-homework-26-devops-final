@@ -137,6 +137,104 @@ terraform apply
 2. В файле `~/.kube/config` находятся данные для доступа к кластеру.
 3. Команда `kubectl get pods --all-namespaces` отрабатывает без ошибок.
 
+### Решение
+
+Кластер ставлю сам на своих виртуальных машинах. Terraform создаёт машины, сеть и инвентарь Ansible.
+
+Для входа из интернета есть бастион с публичным адресом. Узлы кластера без публичного адреса, в интернет выходят через NAT-шлюз `diplom-nat` и таблицу маршрутизации `diplom-rt`.
+
+Четыре прерываемые машины Debian 12, платформа `standard-v3`: 2 vCPU с долей 20%, 2 ГБ RAM, диск 10 ГБ HDD. `bastion` и `k8s-master` стоят в `ru-central1-a`, `k8s-worker-1` в `ru-central1-e`, `k8s-worker-2` в `ru-central1-d`. Пользователь на машинах `debian`.
+
+Подсеть `10.10.2.0/24` сначала планировалась в `ru-central1-b`, как на скринах первого этапа. При создании `k8s-worker-1` зона `ru-central1-b` оказалась недоступна, поэтому подсеть и воркер перенесены в `ru-central1-e`.
+
+Группа `diplom-bastion` принимает SSH снаружи. Группа `diplom-k8s` принимает SSH и порт 6443 с бастиона, между узлами кластера разрешён любой трафик.
+
+После `apply` Terraform записывает `ansible/inventory.ini`. Узлы кластера в инвентаре ходят через бастион.
+
+```bash
+cd ~/devops-final/01-diploma/terraform/infrastructure
+terraform init
+terraform apply
+```
+
+![](img/img-02-01.png)
+
+После переноса подсети в `ru-central1-e` созданы оставшиеся 3 ресурса.
+
+![](img/img-02-02.png)
+
+Четыре виртуальные машины запущены: `bastion`, `k8s-master`, `k8s-worker-1` и `k8s-worker-2`.
+
+![](img/img-02-03.png)
+
+Сеть `diplom` и подсети `diplom-a`, `diplom-e`, `diplom-d`. У каждой таблица маршрутизации `diplom-rt`.
+
+![](img/img-02-04.png)
+
+NAT-шлюз `diplom-nat`.
+
+![](img/img-02-05.png)
+
+Таблица `diplom-rt`: маршрут `0.0.0.0/0` через шлюз `diplom-nat`.
+
+![](img/img-02-06.png)
+
+Группа безопасности `diplom-bastion`: SSH на порт 22.
+
+![](img/img-02-07.png)
+
+Группа безопасности `diplom-k8s`: SSH и API Kubernetes с бастиона, трафик между узлами кластера.
+
+Проверил доступ Ansible ко всем машинам.
+
+```bash
+cd ~/devops-final/01-diploma/ansible
+ansible all -m ping
+```
+
+![](img/img-02-08.png)
+
+Все четыре узла отвечают `pong`. Мастер и воркеры доступны через бастион.
+
+Кластер ставлю Ansible: `containerd`, Kubernetes 1.38, `kubeadm` и Flannel. Сеть подов `10.244.0.0/16`.
+
+```bash
+cd ~/devops-final/01-diploma/ansible
+ansible-playbook site.yml
+```
+
+![](img/img-02-09.png)
+
+Playbook завершился без ошибок на мастере, воркерах и `localhost`.
+
+После playbook kubeconfig лежит в `~/.kube/config`, `kubectl` — в `~/.local/bin`. API мастера доступен с бастиона, поэтому с `debian-lab` открываю SOCKS-туннель.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+BASTION=$(awk '$1=="bastion" {split($2,a,"="); print a[2]}' inventory.ini)
+ssh -f -N -D 127.0.0.1:1080 debian@"$BASTION"
+```
+
+![](img/img-02-10.png)
+
+Открыт SOCKS-туннель до бастиона на локальный порт 1080.
+
+```bash
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl get nodes
+```
+
+![](img/img-02-11.png)
+
+Узлы `k8s-master`, `k8s-worker-1` и `k8s-worker-2` в статусе Ready.
+
+```bash
+HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl get pods --all-namespaces
+```
+
+![](img/img-02-12.png)
+
+Системные поды и Flannel в статусе Running.
+
 ---
 ### Создание тестового приложения
 
