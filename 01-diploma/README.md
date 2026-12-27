@@ -381,6 +381,30 @@ Grafana открывается по адресу http://grafana.vezhlivec.top, �
 
 1. Если на первом этапе вы не воспользовались [Terraform Cloud](https://app.terraform.io/), то задеплойте и настройте в кластере [atlantis](https://www.runatlantis.io/) для отслеживания изменений инфраструктуры. Альтернативный вариант 3 задания: вместо Terraform Cloud или atlantis настройте на автоматический запуск и применение конфигурации terraform из вашего git-репозитория в выбранной вами CI-CD системе при любом комите в main ветку. Предоставьте скриншоты работы пайплайна из CI/CD системы.
 
+### Решение
+
+Пайплайн ставлю в GitHub Actions: репозиторий диплома уже на GitHub. Workflow лежит в `.github/workflows/terraform.yml`. Он запускается при коммите в `main`, если менялись файлы `01-diploma/terraform/infrastructure/` или сам workflow.
+
+Runner ставит Terraform 1.14.8, собирает ключ сервисного аккаунта, `personal.auto.tfvars` и `backend.hcl` из секретов репозитория и выполняет `terraform init`, `plan` и `apply` в каталоге `infrastructure`. Каталог `bootstrap` остаётся локальным. Секреты кладу в настройках репозитория GitHub: Settings → Secrets and variables → Actions.
+
+![](img/img-04-05.png)
+
+В репозитории заведены секреты пайплайна.
+
+Первый запуск прошёл после коммита workflow в `main`.
+
+![](img/img-04-06.png)
+
+Run **Terraform infrastructure** завершился успешно, job `apply` зелёный.
+
+![](img/img-04-07.png)
+
+`terraform plan`: облачные ресурсы без изменений. Создаётся только `inventory.ini` на runner, этого файла нет в git.
+
+![](img/img-04-08.png)
+
+`terraform apply` завершился: `Apply complete`, добавлен inventory на runner.
+
 Ожидаемый результат:
 1. Git репозиторий с конфигурационными файлами для настройки Kubernetes.
 2. Http доступ на 80 порту к web интерфейсу grafana.
