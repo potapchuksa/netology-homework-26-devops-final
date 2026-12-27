@@ -253,6 +253,48 @@ HTTPS_PROXY=socks5://127.0.0.1:1080 kubectl get pods --all-namespaces
 1. Git репозиторий с тестовым приложением и Dockerfile.
 2. Регистри с собранным docker image. В качестве регистри может быть DockerHub или [Yandex Container Registry](https://cloud.yandex.ru/services/container-registry), созданный также с помощью terraform.
 
+### Решение
+
+Тестовое приложение лежит в отдельном репозитории [netology-homework-26-devops-final-app](https://github.com/potapchuksa/netology-homework-26-devops-final-app). Nginx отдаёт статическую страницу `index.html`. Образ собирается своим Dockerfile на базе `nginx:alpine`.
+
+```bash
+cd ~/devops-final-app
+docker build -t vezhlivec/diplom-nginx:latest .
+docker run --rm -p 8080:80 vezhlivec/diplom-nginx:latest
+```
+
+![](img/img-03-01.png)
+
+Страница открывается по адресу http://192.168.100.150:8080.
+
+Образ отправил в Docker Hub: [vezhlivec/diplom-nginx](https://hub.docker.com/r/vezhlivec/diplom-nginx).
+
+```bash
+docker login -u vezhlivec
+docker push vezhlivec/diplom-nginx:latest
+```
+
+![](img/img-03-02.png)
+
+Образ `vezhlivec/diplom-nginx:latest` отправлен в Docker Hub.
+
+![](img/img-03-03.png)
+
+В Docker Hub репозиторий `vezhlivec/diplom-nginx`, тег `latest`.
+
+Репозиторий приложения запушил на GitHub.
+
+```bash
+cd ~/devops-final-app
+git add Dockerfile nginx.conf index.html README.md .gitignore
+git commit -m "Add test nginx application and Dockerfile"
+git push -u origin main
+```
+
+![](img/img-03-04.png)
+
+На GitHub репозиторий с Dockerfile, конфигом nginx и статикой.
+
 ---
 ### Подготовка cистемы мониторинга и деплой приложения
 
